@@ -36,6 +36,7 @@ from tfdrift.history import (
 from tfdrift.models import ScanReport, Severity, WorkspaceScanResult
 from tfdrift.remediators.fix import remediate_report
 from tfdrift.reporters.output import (
+    notify_discord,
     notify_opsgenie,
     notify_pagerduty,
     notify_slack,
@@ -45,6 +46,7 @@ from tfdrift.reporters.output import (
     report_github_actions,
     report_html,
     report_json,
+    report_junit,
     report_markdown,
     report_sarif,
     report_table,
@@ -81,7 +83,7 @@ def main():
 )
 @click.option(
     "--format", "-f", "output_format",
-    type=click.Choice(["table", "json", "markdown", "csv", "sarif"]),
+    type=click.Choice(["table", "json", "markdown", "csv", "sarif", "junit"]),
     default="table", help="Output format",
 )
 @click.option(
@@ -119,6 +121,10 @@ def main():
 @click.option(
     "--opsgenie-key", default=None,
     help="OpsGenie API key for alert notifications",
+)
+@click.option(
+    "--discord-webhook", default=None,
+    help="Discord webhook URL for notifications",
 )
 @click.option(
     "--var-file", "var_files", multiple=True,
@@ -226,6 +232,7 @@ def scan(
     slack_webhook: str | None,
     teams_webhook: str | None,
     opsgenie_key: str | None,
+    discord_webhook: str | None,
     var_files: tuple[str, ...],
     cli_vars: tuple[str, ...],
     quiet: bool,
@@ -343,6 +350,8 @@ def scan(
         output = report_csv(report, output_path, min_severity=min_severity)
     elif output_format == "sarif":
         output = report_sarif(report, output_path, min_severity=min_severity)
+    elif output_format == "junit":
+        output = report_junit(report, output_path, min_severity=min_severity)
     else:
         output = None
 
@@ -371,7 +380,7 @@ def scan(
     effective_fail_on = fail_on or config.fail_on
 
     # Notifications
-    _send_notifications(report, config, slack_webhook, teams_webhook, opsgenie_key)
+    _send_notifications(report, config, slack_webhook, teams_webhook, opsgenie_key, discord_webhook)
 
     # GitHub Actions annotations + step summary
     if github_actions or os.environ.get("GITHUB_ACTIONS") == "true":
@@ -1002,6 +1011,9 @@ notifications:
   # pagerduty:
   #   routing_key: ${PAGERDUTY_ROUTING_KEY}
   #   min_severity: critical
+  # discord:
+  #   webhook_url: ${DISCORD_WEBHOOK_URL}
+  #   min_severity: high
   # digest_mode: false        # only notify on net-new drift, skip repeat alerts
   # digest_hours: 24          # lookback window for repeat detection
 
@@ -1021,6 +1033,140 @@ remediation:
     config_path.write_text(starter_config)
     console.print(f"✅ Created {config_path}", style="green")
     console.print("Edit the file to customize your drift detection settings.")
+
+
+@main.command()
+@click.option("--path", "-p", default=".", help="Directory containing .tfdrift.yml")
+@click.option(
+    "--config", "-c", "config_path",
+    default=None, help="Explicit path to config file",
+)
+def validate(path: str, config_path: str | None) -> None:
+    """Validate .tfdrift.yml for syntax errors and unknown keys."""
+    import re as _re
+
+    import yaml
+
+    # Locate config file
+    if config_path:
+        cfg_file = Path(config_path)
+    else:
+        for name in [".tfdrift.yml", ".tfdrift.yaml", "tfdrift.yml", "tfdrift.yaml"]:
+            candidate = Path(path) / name
+            if candidate.exists():
+                cfg_file = candidate
+                break
+        else:
+            console.print(
+                f"[yellow]No config file found in {path}.[/yellow] "
+                "Run [bold]tfdrift init[/bold] to create one."
+            )
+            sys.exit(0)
+
+    if not cfg_file.exists():
+        console.print(f"[red]Config file not found: {cfg_file}[/red]")
+        sys.exit(1)
+
+    # Parse YAML
+    try:
+        with open(cfg_file) as f:
+            raw: dict = yaml.safe_load(f) or {}
+    except Exception as exc:
+        console.print(f"[red]✗ YAML syntax error in {cfg_file}:[/red] {exc}")
+        sys.exit(1)
+
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    # Top-level keys
+    _KNOWN_KEYS = {
+        "scan", "notifications", "remediation", "severity",
+        "ignore", "terraform_binary", "history_db",
+    }
+    for key in raw:
+        if key not in _KNOWN_KEYS:
+            warnings.append(
+                f"Unknown top-level key '{key}' "
+                f"(known: {', '.join(sorted(_KNOWN_KEYS))})"
+            )
+
+    # scan section
+    scan = raw.get("scan", {})
+    if not isinstance(scan, dict):
+        errors.append("'scan' must be a mapping")
+    else:
+        _KNOWN_SCAN = {
+            "paths", "exclude", "var_files", "vars", "auto_detect_var_files",
+            "max_depth", "exit_on_error", "workers", "fail_on",
+            "incremental", "rescan_clean_every",
+        }
+        for key in scan:
+            if key not in _KNOWN_SCAN:
+                warnings.append(f"Unknown key 'scan.{key}'")
+        if "fail_on" in scan:
+            if scan["fail_on"] not in {"info", "low", "medium", "high", "critical"}:
+                errors.append(
+                    f"'scan.fail_on' must be one of info/low/medium/high/critical, "
+                    f"got '{scan['fail_on']}'"
+                )
+        if "workers" in scan and (
+            not isinstance(scan["workers"], int) or scan["workers"] < 1
+        ):
+            errors.append("'scan.workers' must be a positive integer")
+
+    # severity patterns
+    severity = raw.get("severity", {})
+    if isinstance(severity, dict):
+        for level in ("critical", "high", "medium", "low"):
+            patterns = severity.get(level, [])
+            if not isinstance(patterns, list):
+                errors.append(f"'severity.{level}' must be a list")
+                continue
+            for pat in patterns:
+                if isinstance(pat, str) and pat.startswith("regex:"):
+                    expr = pat[len("regex:"):]
+                    try:
+                        _re.compile(expr)
+                    except _re.error as exc:
+                        errors.append(
+                            f"Invalid regex in 'severity.{level}': {pat!r} — {exc}"
+                        )
+
+    # notifications section
+    notif = raw.get("notifications", {})
+    if isinstance(notif, dict):
+        _KNOWN_NOTIF = {
+            "slack", "teams", "opsgenie", "webhook", "pagerduty",
+            "discord", "digest_mode", "digest_hours",
+        }
+        for key in notif:
+            if key not in _KNOWN_NOTIF:
+                warnings.append(f"Unknown key 'notifications.{key}'")
+
+    # ignore rules
+    ignore = raw.get("ignore", [])
+    if not isinstance(ignore, list):
+        errors.append("'ignore' must be a list")
+    else:
+        for i, entry in enumerate(ignore):
+            if isinstance(entry, dict) and "resource" not in entry:
+                errors.append(f"'ignore[{i}]' is missing required 'resource' key")
+
+    # Report
+    for w in warnings:
+        console.print(f"[yellow]⚠ {w}[/yellow]")
+    for e in errors:
+        console.print(f"[red]✗ {e}[/red]")
+
+    if not errors and not warnings:
+        console.print(f"[green]✓ {cfg_file} is valid[/green]")
+        sys.exit(0)
+    elif errors:
+        console.print(f"\n[red]Found {len(errors)} error(s) — config is invalid[/red]")
+        sys.exit(1)
+    else:
+        console.print(f"\n[yellow]{cfg_file} has {len(warnings)} warning(s) but is usable[/yellow]")
+        sys.exit(0)
 
 
 # --- Internal helpers ---
@@ -1075,6 +1221,7 @@ def _send_notifications(
     slack_webhook_override: str | None,
     teams_webhook_override: str | None = None,
     opsgenie_key_override: str | None = None,
+    discord_webhook_override: str | None = None,
 ) -> None:
     """Send all configured notifications."""
     if not report.has_drift:
@@ -1123,6 +1270,14 @@ def _send_notifications(
             report,
             config.notifications.pagerduty_routing_key,
             min_severity=config.notifications.pagerduty_min_severity,
+        )
+
+    discord_url = discord_webhook_override or config.notifications.discord_webhook_url
+    if discord_url:
+        notify_discord(
+            report,
+            discord_url,
+            min_severity=config.notifications.discord_min_severity,
         )
 
 

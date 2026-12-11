@@ -48,6 +48,8 @@ class NotificationConfig:
     webhook_method: str = "POST"
     pagerduty_routing_key: str | None = None
     pagerduty_min_severity: str = "critical"
+    discord_webhook_url: str | None = None
+    discord_min_severity: str = "high"
     digest_mode: bool = False
     digest_hours: int = 24
 
@@ -202,6 +204,13 @@ def load_config(config_path: str | None = None, base_dir: str = ".") -> TfdriftC
         or None,
         pagerduty_min_severity=notif_config.get("pagerduty", {}).get(
             "min_severity", "critical"
+        ),
+        discord_webhook_url=_expand_env_vars(
+            notif_config.get("discord", {}).get("webhook_url", "")
+        )
+        or None,
+        discord_min_severity=notif_config.get("discord", {}).get(
+            "min_severity", "high"
         ),
         digest_mode=notif_config.get("digest_mode", False),
         digest_hours=notif_config.get("digest_hours", 24),

@@ -555,3 +555,97 @@ class TestReportSarif:
         assert out.exists()
         doc = json.loads(out.read_text())
         assert doc["version"] == "2.1.0"
+
+
+class TestReportJunitCli:
+    def test_junit_format_produces_xml(self, tmp_path):
+        report = _make_report_with_drift()
+        out = tmp_path / "results.xml"
+        runner = CliRunner()
+        with patch("tfdrift.cli.run_scan", return_value=report), \
+             patch("tfdrift.cli._save_history"):
+            result = runner.invoke(
+                main,
+                ["scan", "--path", "/tmp", "--format", "junit", "--output", str(out)],
+            )
+        assert out.exists()
+        content = out.read_text()
+        assert "<?xml" in content
+        assert "testsuites" in content
+
+    def test_junit_failures_match_drift_count(self, tmp_path):
+        import xml.etree.ElementTree as ET
+        report = _make_report_with_drift()
+        out = tmp_path / "results.xml"
+        runner = CliRunner()
+        with patch("tfdrift.cli.run_scan", return_value=report), \
+             patch("tfdrift.cli._save_history"):
+            runner.invoke(
+                main,
+                ["scan", "--path", "/tmp", "--format", "junit", "--output", str(out)],
+            )
+        root = ET.parse(str(out)).getroot()
+        assert root.attrib["failures"] == "2"
+        assert root.attrib["tests"] == "2"
+
+
+class TestValidateCommand:
+    def test_valid_config_exits_0(self, tmp_path):
+        cfg = tmp_path / ".tfdrift.yml"
+        cfg.write_text("scan:\n  paths:\n    - .\n")
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--path", str(tmp_path)])
+        assert result.exit_code == 0
+        assert "valid" in result.output.lower()
+
+    def test_no_config_file_exits_0_with_message(self, tmp_path):
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--path", str(tmp_path)])
+        assert result.exit_code == 0
+        assert "No config file found" in result.output
+
+    def test_bad_yaml_exits_1(self, tmp_path):
+        cfg = tmp_path / ".tfdrift.yml"
+        cfg.write_text("scan: [\nbad yaml")
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--path", str(tmp_path)])
+        assert result.exit_code == 1
+        assert "YAML syntax error" in result.output or "error" in result.output.lower()
+
+    def test_unknown_top_level_key_warns(self, tmp_path):
+        cfg = tmp_path / ".tfdrift.yml"
+        cfg.write_text("mystery_key: oops\n")
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--path", str(tmp_path)])
+        assert "mystery_key" in result.output
+
+    def test_invalid_fail_on_exits_1(self, tmp_path):
+        cfg = tmp_path / ".tfdrift.yml"
+        cfg.write_text("scan:\n  fail_on: extreme\n")
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--path", str(tmp_path)])
+        assert result.exit_code == 1
+        assert "fail_on" in result.output
+
+    def test_invalid_severity_regex_exits_1(self, tmp_path):
+        cfg = tmp_path / ".tfdrift.yml"
+        cfg.write_text("severity:\n  critical:\n    - 'regex:[invalid'\n")
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--path", str(tmp_path)])
+        assert result.exit_code == 1
+        assert "regex" in result.output.lower()
+
+    def test_explicit_config_path(self, tmp_path):
+        cfg = tmp_path / "custom.yml"
+        cfg.write_text("scan:\n  workers: 2\n")
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--config", str(cfg)])
+        assert result.exit_code == 0
+
+    def test_ignore_missing_resource_key_errors(self, tmp_path):
+        cfg = tmp_path / ".tfdrift.yml"
+        cfg.write_text("ignore:\n  - attribute: tags\n")
+        runner = CliRunner()
+        result = runner.invoke(main, ["validate", "--path", str(tmp_path)])
+        assert result.exit_code == 1
+        assert "resource" in result.output

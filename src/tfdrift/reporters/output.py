@@ -627,6 +627,112 @@ def report_sarif(
     return sarif_str
 
 
+# ---------------------------------------------------------------------------
+# JUnit XML — compatible with Jenkins, GitLab CI, CircleCI, and GitHub test
+# reporting actions. Each workspace is a <testsuite>; each drifted resource
+# is a <testcase> with a <failure> element.
+# ---------------------------------------------------------------------------
+
+def report_junit(
+    report: ScanReport,
+    output_path: str | None = None,
+    min_severity: str | None = None,
+) -> str:
+    """Generate a JUnit XML drift report for CI test-reporting integrations."""
+    import xml.dom.minidom
+    from xml.etree.ElementTree import Element, SubElement, tostring
+
+    min_sev = Severity(min_severity) if min_severity else None
+
+    total_tests = 0
+    total_failures = 0
+    total_errors = 0
+
+    testsuites = Element("testsuites")
+    testsuites.set("name", "tfdrift")
+    testsuites.set("time", str(round(report.total_duration_seconds, 2)))
+
+    for ws_result in report.results:
+        ws_tests = 0
+        ws_failures = 0
+        ws_errors = 0
+
+        testsuite = SubElement(testsuites, "testsuite")
+        testsuite.set("name", ws_result.workspace_path)
+        testsuite.set("time", str(round(ws_result.scan_duration_seconds, 2)))
+
+        if ws_result.error:
+            ws_tests = 1
+            ws_errors = 1
+            tc = SubElement(testsuite, "testcase")
+            tc.set("name", ws_result.workspace_path)
+            tc.set("classname", "tfdrift.workspace")
+            tc.set("time", "0")
+            err = SubElement(tc, "error")
+            err.set("message", ws_result.error)
+            err.set("type", "ScanError")
+            err.text = ws_result.error
+        else:
+            for resource in ws_result.drifted_resources:
+                if min_sev and resource.severity < min_sev:
+                    continue
+                ws_tests += 1
+                ws_failures += 1
+
+                tc = SubElement(testsuite, "testcase")
+                tc.set("name", resource.full_address)
+                tc.set("classname", f"drift.{resource.resource_type}")
+                tc.set("time", "0")
+
+                changes_text = "\n".join(
+                    f"  {c.attribute}: {c.old_value} → {c.new_value}"
+                    if not c.sensitive
+                    else f"  {c.attribute}: (sensitive)"
+                    for c in resource.changes
+                ) or "  (no attribute details)"
+
+                failure = SubElement(tc, "failure")
+                failure.set(
+                    "message",
+                    f"[{resource.severity.value}] {resource.full_address} "
+                    f"drifted: {resource.action.value}",
+                )
+                failure.set("type", "DriftDetected")
+                failure.text = (
+                    f"severity: {resource.severity.value}\n"
+                    f"action: {resource.action.value}\n"
+                    f"workspace: {ws_result.workspace_path}\n"
+                    f"changes:\n{changes_text}"
+                )
+
+        testsuite.set("tests", str(ws_tests))
+        testsuite.set("failures", str(ws_failures))
+        testsuite.set("errors", str(ws_errors))
+
+        total_tests += ws_tests
+        total_failures += ws_failures
+        total_errors += ws_errors
+
+    testsuites.set("tests", str(total_tests))
+    testsuites.set("failures", str(total_failures))
+    testsuites.set("errors", str(total_errors))
+
+    raw_xml = tostring(testsuites, encoding="unicode")
+    pretty = xml.dom.minidom.parseString(raw_xml).toprettyxml(indent="  ")
+    # Replace minidom's declaration with a fixed UTF-8 one
+    lines = pretty.splitlines()
+    xml_content = '<?xml version="1.0" encoding="UTF-8"?>\n' + "\n".join(
+        lines[1:] if lines[0].startswith("<?xml") else lines
+    )
+
+    if output_path:
+        Path(output_path).write_text(xml_content, encoding="utf-8")
+        logger.info("JUnit XML report written to %s", output_path)
+        return output_path
+
+    return xml_content
+
+
 def notify_slack(
     report: ScanReport,
     webhook_url: str,
@@ -780,6 +886,73 @@ def notify_teams(
         return True
     except requests.RequestException as e:
         logger.error("Failed to send Teams notification: %s", e)
+        return False
+
+
+_DISCORD_COLORS: dict[Severity, int] = {
+    Severity.CRITICAL: 0xE74C3C,
+    Severity.HIGH: 0xE67E22,
+    Severity.MEDIUM: 0xF1C40F,
+    Severity.LOW: 0x3498DB,
+    Severity.INFO: 0x95A5A6,
+}
+
+
+def notify_discord(
+    report: ScanReport,
+    webhook_url: str,
+    min_severity: str = "high",
+) -> bool:
+    """Send a drift notification to Discord via webhook."""
+    if not report.has_drift:
+        return False
+
+    min_sev = Severity(min_severity)
+    qualifying = _qualifying_resources(report, min_sev)
+    if not qualifying:
+        return False
+
+    max_sev = report.max_severity or Severity.MEDIUM
+    color = _DISCORD_COLORS.get(max_sev, 0x95A5A6)
+
+    counts = report.severity_counts()
+    severity_line = " | ".join(
+        f"{SEVERITY_EMOJI.get(Severity(k), '')} {k}: {v}"
+        for k, v in counts.items()
+        if v > 0
+    )
+
+    fields: list[dict] = []
+    for _workspace_path, resource in qualifying[:25]:  # Discord max 25 fields per embed
+        emoji = SEVERITY_EMOJI.get(resource.severity, "")
+        changed = ", ".join(f"`{c.attribute}`" for c in resource.changes[:3]) or "—"
+        fields.append(
+            {
+                "name": f"{emoji} {resource.severity.value.upper()} — {resource.full_address}",
+                "value": f"Action: **{resource.action.value}** | Changed: {changed}",
+                "inline": False,
+            }
+        )
+
+    embed = {
+        "title": f"⚠️ Terraform Drift Detected — {report.total_drift_count} resource(s)",
+        "description": (
+            f"**Workspaces scanned:** {report.total_workspaces} | "
+            f"**With drift:** {report.workspaces_with_drift}\n"
+            f"{severity_line}"
+        ),
+        "color": color,
+        "fields": fields,
+        "footer": {"text": "tfdrift — Terraform drift detection"},
+    }
+
+    try:
+        resp = requests.post(webhook_url, json={"embeds": [embed]}, timeout=10)
+        resp.raise_for_status()
+        logger.info("Discord notification sent successfully")
+        return True
+    except requests.RequestException as e:
+        logger.error("Failed to send Discord notification: %s", e)
         return False
 
 

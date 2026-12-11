@@ -1,0 +1,451 @@
+name: Multi-Cloud E2E Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e-multicloud:
+    name: Multi-cloud drift detection (AWS / Azure / GCP)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install tfdrift
+        run: pip install -e ".[dev]"
+
+      # ─── Run the full pytest multi-cloud suite ──────────────────────────────
+
+      - name: Run multi-cloud e2e tests
+        run: pytest tests/test_e2e_multicloud.py -v --tb=short
+
+      # ─── AWS shell-level smoke tests ────────────────────────────────────────
+
+      - name: Create AWS workspace
+        run: |
+          mkdir -p /tmp/e2e/aws
+          cat > /tmp/e2e/aws/main.tf << 'EOF'
+          resource "aws_security_group" "prod_api" { name = "prod-api" }
+          resource "aws_instance" "web" { instance_type = "t3.micro" }
+          resource "aws_lambda_function" "processor" { function_name = "processor" }
+          EOF
+
+      - name: Create AWS drift plan JSON
+        run: |
+          cat > /tmp/e2e/aws_plan.json << 'EOF'
+          {
+            "resource_changes": [
+              {
+                "address": "aws_security_group.prod_api",
+                "mode": "managed", "type": "aws_security_group", "name": "prod_api",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"ingress": [], "description": "API"},
+                  "after":  {"ingress": [{"from_port": 22, "cidr_blocks": ["0.0.0.0/0"]}], "description": "API"},
+                  "after_sensitive": {}
+                }
+              },
+              {
+                "address": "aws_instance.web",
+                "mode": "managed", "type": "aws_instance", "name": "web",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"instance_type": "t3.micro"},
+                  "after":  {"instance_type": "t3.xlarge"},
+                  "after_sensitive": {}
+                }
+              },
+              {
+                "address": "aws_lambda_function.processor",
+                "mode": "managed", "type": "aws_lambda_function", "name": "processor",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"timeout": 30, "memory_size": 128},
+                  "after":  {"timeout": 900, "memory_size": 3008},
+                  "after_sensitive": {}
+                }
+              }
+            ]
+          }
+          EOF
+
+      - name: Create mock terraform binary
+        run: |
+          mkdir -p /tmp/e2e/bin
+          cat > /tmp/e2e/bin/terraform << 'SCRIPT'
+          #!/bin/bash
+          case "$1" in
+            init)    exit 0 ;;
+            version) echo '{"terraform_version":"1.9.0"}'; exit 0 ;;
+            plan)    touch tfdrift.tfplan; exit 2 ;;
+            show)    cat "${TFDRIFT_TEST_PLAN_FILE}"; exit 0 ;;
+          esac
+          SCRIPT
+          chmod +x /tmp/e2e/bin/terraform
+
+      - name: "[AWS] Drift detected → exit 1"
+        id: aws_drift
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/aws_plan.json \
+          tfdrift scan --path /tmp/e2e/aws --binary /tmp/e2e/bin/terraform --format json
+        continue-on-error: true
+
+      - name: "[AWS] Verify exit 1"
+        run: |
+          [ "${{ steps.aws_drift.outcome }}" = "failure" ] \
+            && echo "PASS: exit 1 as expected" \
+            || (echo "FAIL: expected exit 1" && exit 1)
+
+      - name: "[AWS] Verify severity classification in JSON"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/aws_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/aws \
+            --binary /tmp/e2e/bin/terraform \
+            --format json \
+            --output /tmp/e2e/aws_out.json || true
+
+          python3 << 'PY'
+          import json
+          data = json.load(open("/tmp/e2e/aws_out.json"))
+          resources = {r["address"]: r for ws in data["workspaces"] for r in ws["drifted_resources"]}
+
+          assert data["summary"]["total_drift_count"] == 3, \
+              f"Expected 3, got {data['summary']['total_drift_count']}"
+          assert resources["aws_security_group.prod_api"]["severity"] == "critical", \
+              f"Expected critical, got {resources['aws_security_group.prod_api']['severity']}"
+          assert resources["aws_instance.web"]["severity"] == "high", \
+              f"Expected high, got {resources['aws_instance.web']['severity']}"
+          assert resources["aws_lambda_function.processor"]["severity"] == "medium", \
+              f"Expected medium, got {resources['aws_lambda_function.processor']['severity']}"
+
+          print("PASS: AWS severity classification correct (critical / high / medium)")
+          PY
+
+      - name: "[AWS] SARIF output valid"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/aws_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/aws \
+            --binary /tmp/e2e/bin/terraform \
+            --format sarif \
+            --output /tmp/e2e/aws.sarif || true
+
+          python3 << 'PY'
+          import json
+          sarif = json.load(open("/tmp/e2e/aws.sarif"))
+          assert sarif["version"] == "2.1.0"
+          run = sarif["runs"][0]
+          assert run["tool"]["driver"]["name"] == "tfdrift"
+          rule_ids = {r["ruleId"] for r in run["results"]}
+          assert "TFD001" in rule_ids, "critical resource should map to TFD001"
+          assert "TFD002" in rule_ids, "high resource should map to TFD002"
+          assert len(run["results"]) == 3
+          print("PASS: AWS SARIF output valid")
+          PY
+
+      - name: "[AWS] Markdown output non-empty"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/aws_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/aws \
+            --binary /tmp/e2e/bin/terraform \
+            --format markdown \
+            --output /tmp/e2e/aws.md || true
+
+          [ -s /tmp/e2e/aws.md ] \
+            && grep -q "critical" /tmp/e2e/aws.md \
+            && echo "PASS: AWS markdown contains critical severity" \
+            || (echo "FAIL: markdown empty or missing critical" && exit 1)
+
+      - name: "[AWS] CSV output has correct structure"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/aws_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/aws \
+            --binary /tmp/e2e/bin/terraform \
+            --format csv \
+            --output /tmp/e2e/aws.csv || true
+
+          python3 << 'PY'
+          import csv
+          with open("/tmp/e2e/aws.csv") as f:
+              rows = list(csv.DictReader(f))
+          assert len(rows) >= 3, f"Expected >=3 rows, got {len(rows)}"
+          assert "scan_time" in rows[0]
+          assert "severity" in rows[0]
+          assert "resource_type" in rows[0]
+          severities = {r["severity"] for r in rows}
+          assert "critical" in severities
+          assert "high" in severities
+          assert "medium" in severities
+          print(f"PASS: AWS CSV has {len(rows)} rows with correct severity spread")
+          PY
+
+      # ─── Azure shell-level smoke tests ──────────────────────────────────────
+
+      - name: Create Azure workspace and drift plan
+        run: |
+          mkdir -p /tmp/e2e/azure
+          cat > /tmp/e2e/azure/main.tf << 'EOF'
+          resource "azurerm_network_security_group" "main" { name = "main" }
+          resource "azurerm_storage_account" "data" { name = "data" }
+          resource "azurerm_linux_virtual_machine_scale_set" "app" { name = "app" }
+          EOF
+
+          cat > /tmp/e2e/azure_plan.json << 'EOF'
+          {
+            "resource_changes": [
+              {
+                "address": "azurerm_network_security_group.main",
+                "mode": "managed", "type": "azurerm_network_security_group", "name": "main",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"security_rule": [], "location": "eastus"},
+                  "after":  {"security_rule": [{"name": "allow_rdp", "destination_port_range": "3389", "access": "Allow", "source_address_prefix": "*"}], "location": "eastus"},
+                  "after_sensitive": {}
+                }
+              },
+              {
+                "address": "azurerm_storage_account.data",
+                "mode": "managed", "type": "azurerm_storage_account", "name": "data",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"https_traffic_only_enabled": true, "min_tls_version": "TLS1_2"},
+                  "after":  {"https_traffic_only_enabled": false, "min_tls_version": "TLS1_0"},
+                  "after_sensitive": {}
+                }
+              },
+              {
+                "address": "azurerm_linux_virtual_machine_scale_set.app",
+                "mode": "managed", "type": "azurerm_linux_virtual_machine_scale_set", "name": "app",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"sku": "Standard_D2s_v3"},
+                  "after":  {"sku": "Standard_D8s_v3"},
+                  "after_sensitive": {}
+                }
+              }
+            ]
+          }
+          EOF
+
+      - name: "[Azure] Verify severity classification in JSON"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/azure_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/azure \
+            --binary /tmp/e2e/bin/terraform \
+            --format json \
+            --output /tmp/e2e/azure_out.json || true
+
+          python3 << 'PY'
+          import json
+          data = json.load(open("/tmp/e2e/azure_out.json"))
+          resources = {r["address"]: r for ws in data["workspaces"] for r in ws["drifted_resources"]}
+
+          assert data["summary"]["total_drift_count"] == 3
+          assert resources["azurerm_network_security_group.main"]["severity"] == "critical", \
+              f"NSG expected critical, got {resources['azurerm_network_security_group.main']['severity']}"
+          assert resources["azurerm_storage_account.data"]["severity"] == "high", \
+              f"Storage expected high, got {resources['azurerm_storage_account.data']['severity']}"
+          assert resources["azurerm_linux_virtual_machine_scale_set.app"]["severity"] == "medium", \
+              f"VMSS expected medium, got {resources['azurerm_linux_virtual_machine_scale_set.app']['severity']}"
+
+          print("PASS: Azure severity classification correct (critical / high / medium)")
+          PY
+
+      - name: "[Azure] SARIF critical resource has error level"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/azure_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/azure \
+            --binary /tmp/e2e/bin/terraform \
+            --format sarif \
+            --output /tmp/e2e/azure.sarif || true
+
+          python3 << 'PY'
+          import json
+          sarif = json.load(open("/tmp/e2e/azure.sarif"))
+          results = sarif["runs"][0]["results"]
+          nsg_result = next(
+              (r for r in results if "azurerm_network_security_group.main" in r["message"]["text"]),
+              None,
+          )
+          assert nsg_result is not None, "NSG resource not found in SARIF results"
+          assert nsg_result["level"] == "error", \
+              f"Expected error level for critical, got {nsg_result['level']}"
+          print("PASS: Azure NSG (critical) correctly has SARIF level=error")
+          PY
+
+      - name: "[Azure] Markdown contains Azure resource names"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/azure_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/azure \
+            --binary /tmp/e2e/bin/terraform \
+            --format markdown \
+            --output /tmp/e2e/azure.md || true
+
+          grep -q "azurerm_network_security_group" /tmp/e2e/azure.md \
+            && grep -q "azurerm_storage_account" /tmp/e2e/azure.md \
+            && echo "PASS: Azure markdown contains expected resource names" \
+            || (echo "FAIL: Azure resource names missing from markdown" && exit 1)
+
+      # ─── GCP shell-level smoke tests ────────────────────────────────────────
+
+      - name: Create GCP workspace and drift plan
+        run: |
+          mkdir -p /tmp/e2e/gcp
+          cat > /tmp/e2e/gcp/main.tf << 'EOF'
+          resource "google_compute_firewall" "allow_all_ssh" { name = "allow-all-ssh" }
+          resource "google_storage_bucket" "artifacts" { name = "artifacts" }
+          resource "google_bigquery_dataset" "analytics" { dataset_id = "analytics" }
+          EOF
+
+          cat > /tmp/e2e/gcp_plan.json << 'EOF'
+          {
+            "resource_changes": [
+              {
+                "address": "google_compute_firewall.allow_all_ssh",
+                "mode": "managed", "type": "google_compute_firewall", "name": "allow_all_ssh",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"allow": [{"protocol": "tcp", "ports": ["22"]}], "source_ranges": ["10.0.0.0/8"]},
+                  "after":  {"allow": [{"protocol": "tcp", "ports": ["22"]}], "source_ranges": ["0.0.0.0/0"]},
+                  "after_sensitive": {}
+                }
+              },
+              {
+                "address": "google_storage_bucket.artifacts",
+                "mode": "managed", "type": "google_storage_bucket", "name": "artifacts",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"public_access_prevention": "enforced"},
+                  "after":  {"public_access_prevention": "inherited"},
+                  "after_sensitive": {}
+                }
+              },
+              {
+                "address": "google_bigquery_dataset.analytics",
+                "mode": "managed", "type": "google_bigquery_dataset", "name": "analytics",
+                "change": {
+                  "actions": ["update"],
+                  "before": {"default_table_expiration_ms": 86400000},
+                  "after":  {"default_table_expiration_ms": null},
+                  "after_sensitive": {}
+                }
+              }
+            ]
+          }
+          EOF
+
+      - name: "[GCP] Verify severity classification in JSON"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/gcp_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/gcp \
+            --binary /tmp/e2e/bin/terraform \
+            --format json \
+            --output /tmp/e2e/gcp_out.json || true
+
+          python3 << 'PY'
+          import json
+          data = json.load(open("/tmp/e2e/gcp_out.json"))
+          resources = {r["address"]: r for ws in data["workspaces"] for r in ws["drifted_resources"]}
+
+          assert data["summary"]["total_drift_count"] == 3
+          assert resources["google_compute_firewall.allow_all_ssh"]["severity"] == "critical", \
+              f"Firewall expected critical, got {resources['google_compute_firewall.allow_all_ssh']['severity']}"
+          assert resources["google_storage_bucket.artifacts"]["severity"] == "high", \
+              f"Bucket expected high, got {resources['google_storage_bucket.artifacts']['severity']}"
+          assert resources["google_bigquery_dataset.analytics"]["severity"] == "medium", \
+              f"BigQuery expected medium, got {resources['google_bigquery_dataset.analytics']['severity']}"
+
+          print("PASS: GCP severity classification correct (critical / high / medium)")
+          PY
+
+      - name: "[GCP] SARIF contains GCP resource addresses"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/gcp_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/gcp \
+            --binary /tmp/e2e/bin/terraform \
+            --format sarif \
+            --output /tmp/e2e/gcp.sarif || true
+
+          python3 << 'PY'
+          import json
+          sarif = json.load(open("/tmp/e2e/gcp.sarif"))
+          all_messages = " ".join(r["message"]["text"] for r in sarif["runs"][0]["results"])
+          assert "google_compute_firewall.allow_all_ssh" in all_messages
+          assert "google_storage_bucket.artifacts" in all_messages
+          print("PASS: GCP SARIF contains expected resource addresses")
+          PY
+
+      - name: "[GCP] CSV contains all three GCP resource types"
+        run: |
+          TFDRIFT_TEST_PLAN_FILE=/tmp/e2e/gcp_plan.json \
+          tfdrift scan \
+            --path /tmp/e2e/gcp \
+            --binary /tmp/e2e/bin/terraform \
+            --format csv \
+            --output /tmp/e2e/gcp.csv || true
+
+          python3 << 'PY'
+          import csv
+          with open("/tmp/e2e/gcp.csv") as f:
+              rows = list(csv.DictReader(f))
+          types = {r["resource_type"] for r in rows}
+          assert "google_compute_firewall" in types
+          assert "google_storage_bucket" in types
+          assert "google_bigquery_dataset" in types
+          print(f"PASS: GCP CSV contains all three resource types: {types}")
+          PY
+
+      # ─── Cross-cloud --fail-on and --min-severity smoke tests ───────────────
+
+      - name: "[Cross-cloud] --fail-on critical triggers on all three clouds"
+        run: |
+          for cloud in aws azure gcp; do
+            PLAN_FILE="/tmp/e2e/${cloud}_plan.json"
+            WS="/tmp/e2e/${cloud}"
+            TFDRIFT_TEST_PLAN_FILE="$PLAN_FILE" \
+            tfdrift scan --path "$WS" --binary /tmp/e2e/bin/terraform --fail-on critical --quiet \
+              && (echo "FAIL [$cloud]: expected exit 1 for critical drift" && exit 1) \
+              || echo "PASS [$cloud]: --fail-on critical triggered correctly"
+          done
+
+      - name: "[Cross-cloud] --min-severity high excludes medium resources from JSON"
+        run: |
+          for cloud in aws azure gcp; do
+            PLAN_FILE="/tmp/e2e/${cloud}_plan.json"
+            WS="/tmp/e2e/${cloud}"
+            OUT="/tmp/e2e/${cloud}_filtered.json"
+
+            TFDRIFT_TEST_PLAN_FILE="$PLAN_FILE" \
+            tfdrift scan \
+              --path "$WS" \
+              --binary /tmp/e2e/bin/terraform \
+              --format json \
+              --output "$OUT" \
+              --min-severity high || true
+
+            python3 -c "
+          import json, sys
+          cloud = '$cloud'
+          data = json.load(open('$OUT'))
+          resources = [r for ws in data['workspaces'] for r in ws['drifted_resources']]
+          severities = {r['severity'] for r in resources}
+          assert 'medium' not in severities, f'[{cloud}] medium should be filtered: {severities}'
+          print(f'PASS [{cloud}]: --min-severity high filtered correctly, got: {severities}')
+          "
+          done
