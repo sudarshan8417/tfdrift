@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-11
+
+### Added
+- **Discord webhook notifications** — `--discord-webhook` flag on `tfdrift scan` and
+  `notifications.discord.webhook_url` / `discord_min_severity` in `.tfdrift.yml`; sends
+  rich embeds with severity-based colors (critical → red, high → orange, medium → yellow,
+  low → blue) and a per-resource field list capped at 25 entries
+- **JUnit XML output format** — `--format junit` on `tfdrift scan`; each workspace becomes
+  a `<testsuite>` and each drifted resource a `<testcase>/<failure>`, making drift results
+  natively consumable by Jenkins, GitLab CI, CircleCI, and GitHub test-reporting actions;
+  sensitive attribute values are redacted in the failure body
+- **`tfdrift validate` command** — lints `.tfdrift.yml` for YAML syntax errors, unknown
+  top-level and section keys, invalid `scan.fail_on` values, malformed `regex:` severity
+  patterns, and ignore rules missing the required `resource` key; exits 0 on clean or
+  warnings-only, exits 1 on errors
+- **Multi-cloud e2e test suite** — 42 pytest tests in `tests/test_e2e_multicloud.py`
+  covering AWS, Azure, and GCP drift detection, severity classification
+  (critical / high / medium), all output formats, `--fail-on`, and `--min-severity`
+  filtering; companion CI workflow `.github/workflows/e2e_multicloud.yml`
+
 ## [0.5.5] - 2026-10-19
 
 ### Added
