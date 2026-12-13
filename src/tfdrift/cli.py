@@ -1079,15 +1079,15 @@ def validate(path: str, config_path: str | None) -> None:
     warnings: list[str] = []
 
     # Top-level keys
-    _KNOWN_KEYS = {
+    known_keys = {
         "scan", "notifications", "remediation", "severity",
         "ignore", "terraform_binary", "history_db",
     }
     for key in raw:
-        if key not in _KNOWN_KEYS:
+        if key not in known_keys:
             warnings.append(
                 f"Unknown top-level key '{key}' "
-                f"(known: {', '.join(sorted(_KNOWN_KEYS))})"
+                f"(known: {', '.join(sorted(known_keys))})"
             )
 
     # scan section
@@ -1095,13 +1095,13 @@ def validate(path: str, config_path: str | None) -> None:
     if not isinstance(scan, dict):
         errors.append("'scan' must be a mapping")
     else:
-        _KNOWN_SCAN = {
+        known_scan = {
             "paths", "exclude", "var_files", "vars", "auto_detect_var_files",
             "max_depth", "exit_on_error", "workers", "fail_on",
             "incremental", "rescan_clean_every",
         }
         for key in scan:
-            if key not in _KNOWN_SCAN:
+            if key not in known_scan:
                 warnings.append(f"Unknown key 'scan.{key}'")
         if "fail_on" in scan:
             if scan["fail_on"] not in {"info", "low", "medium", "high", "critical"}:
@@ -1135,12 +1135,12 @@ def validate(path: str, config_path: str | None) -> None:
     # notifications section
     notif = raw.get("notifications", {})
     if isinstance(notif, dict):
-        _KNOWN_NOTIF = {
+        known_notif = {
             "slack", "teams", "opsgenie", "webhook", "pagerduty",
             "discord", "digest_mode", "digest_hours",
         }
         for key in notif:
-            if key not in _KNOWN_NOTIF:
+            if key not in known_notif:
                 warnings.append(f"Unknown key 'notifications.{key}'")
 
     # ignore rules

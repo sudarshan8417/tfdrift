@@ -20,7 +20,6 @@ from pathlib import Path
 
 import pytest
 
-
 # ─── Plan JSON Fixtures ────────────────────────────────────────────────────────
 # Each fixture has three resources covering critical / high / medium severity
 # so every classification tier is exercised per cloud.
