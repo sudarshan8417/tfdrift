@@ -369,3 +369,28 @@ class TestFromConfig:
         })
         r = _resource("aws_sqs_queue", "my_queue", "visibility_timeout_seconds")
         assert clf.classify(r) == Severity.MEDIUM
+
+
+class TestDynamoDbAndEfsRules:
+    def setup_method(self):
+        self.clf = SeverityClassifier()
+
+    def test_dynamodb_point_in_time_recovery_is_high(self):
+        r = _resource("aws_dynamodb_table", "orders", "point_in_time_recovery")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_dynamodb_server_side_encryption_is_high(self):
+        r = _resource("aws_dynamodb_table", "orders", "server_side_encryption")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_efs_encrypted_is_high(self):
+        r = _resource("aws_efs_file_system", "shared", "encrypted")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_efs_kms_key_id_is_high(self):
+        r = _resource("aws_efs_file_system", "shared", "kms_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_dynamodb_tags_stay_low(self):
+        r = _resource("aws_dynamodb_table", "orders", "tags")
+        assert self.clf.classify(r) == Severity.LOW

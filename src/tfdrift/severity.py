@@ -120,6 +120,11 @@ DEFAULT_HIGH_PATTERNS = [
     # AWS ElastiCache
     "aws_elasticache_cluster.*.engine_version",
     "aws_elasticache_replication_group.*.automatic_failover_enabled",
+    # AWS DynamoDB / EFS — data durability and encryption at rest
+    "aws_dynamodb_table.*.point_in_time_recovery",
+    "aws_dynamodb_table.*.server_side_encryption",
+    "aws_efs_file_system.*.encrypted",
+    "aws_efs_file_system.*.kms_key_id",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",
