@@ -394,3 +394,28 @@ class TestDynamoDbAndEfsRules:
     def test_dynamodb_tags_stay_low(self):
         r = _resource("aws_dynamodb_table", "orders", "tags")
         assert self.clf.classify(r) == Severity.LOW
+
+
+class TestKmsMessagingRules:
+    def setup_method(self):
+        self.clf = SeverityClassifier()
+
+    def test_kms_key_rotation_is_high(self):
+        r = _resource("aws_kms_key", "main", "enable_key_rotation")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_sqs_kms_master_key_is_high(self):
+        r = _resource("aws_sqs_queue", "jobs", "kms_master_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_sns_kms_master_key_is_high(self):
+        r = _resource("aws_sns_topic", "alerts", "kms_master_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_s3_bucket_versioning_resource_is_high(self):
+        r = _resource("aws_s3_bucket_versioning", "logs", "versioning_configuration")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_kms_key_policy_stays_critical(self):
+        r = _resource("aws_kms_key", "main", "policy")
+        assert self.clf.classify(r) == Severity.CRITICAL

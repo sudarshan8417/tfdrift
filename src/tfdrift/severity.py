@@ -125,6 +125,11 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_dynamodb_table.*.server_side_encryption",
     "aws_efs_file_system.*.encrypted",
     "aws_efs_file_system.*.kms_key_id",
+    # AWS KMS / messaging — key rotation and encryption at rest
+    "aws_kms_key.*.enable_key_rotation",
+    "aws_sqs_queue.*.kms_master_key_id",
+    "aws_sns_topic.*.kms_master_key_id",
+    "aws_s3_bucket_versioning.*",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",
