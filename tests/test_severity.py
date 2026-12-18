@@ -419,3 +419,24 @@ class TestKmsMessagingRules:
     def test_kms_key_policy_stays_critical(self):
         r = _resource("aws_kms_key", "main", "policy")
         assert self.clf.classify(r) == Severity.CRITICAL
+
+
+class TestEbsAndLogGroupRules:
+    def setup_method(self):
+        self.clf = SeverityClassifier()
+
+    def test_ebs_volume_encrypted_is_high(self):
+        r = _resource("aws_ebs_volume", "data", "encrypted")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_ebs_volume_kms_key_is_high(self):
+        r = _resource("aws_ebs_volume", "data", "kms_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_log_group_kms_key_is_high(self):
+        r = _resource("aws_cloudwatch_log_group", "app", "kms_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_ebs_volume_tags_stay_low(self):
+        r = _resource("aws_ebs_volume", "data", "tags")
+        assert self.clf.classify(r) == Severity.LOW

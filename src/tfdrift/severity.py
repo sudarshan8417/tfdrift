@@ -130,6 +130,10 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_sqs_queue.*.kms_master_key_id",
     "aws_sns_topic.*.kms_master_key_id",
     "aws_s3_bucket_versioning.*",
+    # AWS EBS volumes / CloudWatch logs — encryption and audit-log retention
+    "aws_ebs_volume.*.encrypted",
+    "aws_ebs_volume.*.kms_key_id",
+    "aws_cloudwatch_log_group.*.kms_key_id",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",
