@@ -440,3 +440,40 @@ class TestEbsAndLogGroupRules:
     def test_ebs_volume_tags_stay_low(self):
         r = _resource("aws_ebs_volume", "data", "tags")
         assert self.clf.classify(r) == Severity.LOW
+
+
+class TestLoadBalancerRedshiftEsRules:
+    def setup_method(self):
+        self.clf = SeverityClassifier()
+
+    def test_lb_drop_invalid_header_fields_is_high(self):
+        r = _resource("aws_lb", "web", "drop_invalid_header_fields")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_alb_drop_invalid_header_fields_is_high(self):
+        r = _resource("aws_alb", "web", "drop_invalid_header_fields")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_lb_internal_is_high(self):
+        r = _resource("aws_lb", "web", "internal")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_redshift_publicly_accessible_is_high(self):
+        r = _resource("aws_redshift_cluster", "dw", "publicly_accessible")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_redshift_encrypted_is_high(self):
+        r = _resource("aws_redshift_cluster", "dw", "encrypted")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_es_encrypt_at_rest_is_high(self):
+        r = _resource("aws_elasticsearch_domain", "logs", "encrypt_at_rest")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_es_node_to_node_encryption_is_high(self):
+        r = _resource("aws_elasticsearch_domain", "logs", "node_to_node_encryption")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_lb_tags_stay_low(self):
+        r = _resource("aws_lb", "web", "tags")
+        assert self.clf.classify(r) == Severity.LOW

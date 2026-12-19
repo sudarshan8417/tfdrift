@@ -134,6 +134,14 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_ebs_volume.*.encrypted",
     "aws_ebs_volume.*.kms_key_id",
     "aws_cloudwatch_log_group.*.kms_key_id",
+    # AWS load balancers / Redshift / Elasticsearch — exposure and encryption
+    "aws_lb.*.drop_invalid_header_fields",
+    "aws_alb.*.drop_invalid_header_fields",
+    "aws_lb.*.internal",
+    "aws_redshift_cluster.*.publicly_accessible",
+    "aws_redshift_cluster.*.encrypted",
+    "aws_elasticsearch_domain.*.encrypt_at_rest",
+    "aws_elasticsearch_domain.*.node_to_node_encryption",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",

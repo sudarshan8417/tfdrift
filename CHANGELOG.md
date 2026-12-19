@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- High-severity rules for ALB/NLB header and scheme changes, Redshift exposure/encryption, and Elasticsearch encryption settings
+
 ## [0.5.6] - 2026-12-11
 
 ### Added
