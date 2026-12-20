@@ -142,6 +142,13 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_redshift_cluster.*.encrypted",
     "aws_elasticsearch_domain.*.encrypt_at_rest",
     "aws_elasticsearch_domain.*.node_to_node_encryption",
+    # AWS OpenSearch / DocumentDB / ElastiCache — encryption settings
+    "aws_opensearch_domain.*.encrypt_at_rest",
+    "aws_opensearch_domain.*.node_to_node_encryption",
+    "aws_docdb_cluster.*.storage_encrypted",
+    "aws_docdb_cluster.*.kms_key_id",
+    "aws_elasticache_replication_group.*.at_rest_encryption_enabled",
+    "aws_elasticache_replication_group.*.transit_encryption_enabled",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",

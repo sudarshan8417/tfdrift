@@ -477,3 +477,36 @@ class TestLoadBalancerRedshiftEsRules:
     def test_lb_tags_stay_low(self):
         r = _resource("aws_lb", "web", "tags")
         assert self.clf.classify(r) == Severity.LOW
+
+
+class TestOpenSearchDocDbElastiCacheRules:
+    def setup_method(self):
+        self.clf = SeverityClassifier()
+
+    def test_opensearch_encrypt_at_rest_is_high(self):
+        r = _resource("aws_opensearch_domain", "logs", "encrypt_at_rest")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_opensearch_node_to_node_encryption_is_high(self):
+        r = _resource("aws_opensearch_domain", "logs", "node_to_node_encryption")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_docdb_storage_encrypted_is_high(self):
+        r = _resource("aws_docdb_cluster", "db", "storage_encrypted")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_docdb_kms_key_id_is_high(self):
+        r = _resource("aws_docdb_cluster", "db", "kms_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_elasticache_at_rest_encryption_is_high(self):
+        r = _resource("aws_elasticache_replication_group", "cache", "at_rest_encryption_enabled")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_elasticache_transit_encryption_is_high(self):
+        r = _resource("aws_elasticache_replication_group", "cache", "transit_encryption_enabled")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_docdb_tags_stay_low(self):
+        r = _resource("aws_docdb_cluster", "db", "tags")
+        assert self.clf.classify(r) == Severity.LOW
