@@ -193,6 +193,16 @@ DEFAULT_HIGH_PATTERNS = [
     "google_storage_bucket.*.public_access_prevention",
     # GCP — KMS
     "google_kms_crypto_key.*.rotation_period",
+    "google_compute_disk.*.disk_encryption_key",
+    "google_compute_disk.*.source_image_encryption_key",
+    "google_storage_bucket.*.encryption",
+    # Azure — Cosmos DB and Redis exposure/encryption
+    "azurerm_cosmosdb_account.*.public_network_access_enabled",
+    "azurerm_cosmosdb_account.*.is_virtual_network_filter_enabled",
+    "azurerm_cosmosdb_account.*.ip_range_filter",
+    "azurerm_redis_cache.*.public_network_access_enabled",
+    "azurerm_redis_cache.*.minimum_tls_version",
+    "azurerm_redis_cache.*.enable_non_ssl_port",
 ]
 
 DEFAULT_MEDIUM_PATTERNS = [

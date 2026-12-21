@@ -510,3 +510,44 @@ class TestOpenSearchDocDbElastiCacheRules:
     def test_docdb_tags_stay_low(self):
         r = _resource("aws_docdb_cluster", "db", "tags")
         assert self.clf.classify(r) == Severity.LOW
+
+
+class TestAzureCosmosRedisGcpDiskRules:
+    def setup_method(self):
+        self.clf = SeverityClassifier()
+
+    def test_cosmosdb_public_network_access_is_high(self):
+        r = _resource("azurerm_cosmosdb_account", "db", "public_network_access_enabled")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_cosmosdb_vnet_filter_is_high(self):
+        r = _resource("azurerm_cosmosdb_account", "db", "is_virtual_network_filter_enabled")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_cosmosdb_ip_range_filter_is_high(self):
+        r = _resource("azurerm_cosmosdb_account", "db", "ip_range_filter")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_redis_public_access_is_high(self):
+        r = _resource("azurerm_redis_cache", "cache", "public_network_access_enabled")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_redis_min_tls_is_high(self):
+        r = _resource("azurerm_redis_cache", "cache", "minimum_tls_version")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_redis_non_ssl_port_is_high(self):
+        r = _resource("azurerm_redis_cache", "cache", "enable_non_ssl_port")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_gcp_disk_encryption_key_is_high(self):
+        r = _resource("google_compute_disk", "data", "disk_encryption_key")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_gcp_bucket_encryption_is_high(self):
+        r = _resource("google_storage_bucket", "b", "encryption")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_redis_tags_stay_low(self):
+        r = _resource("azurerm_redis_cache", "cache", "tags")
+        assert self.clf.classify(r) == Severity.LOW
