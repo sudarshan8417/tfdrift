@@ -31,6 +31,9 @@ DEFAULT_CRITICAL_PATTERNS = [
     "aws_iam_role_policy.*.policy",
     "aws_iam_role_policy_attachment.*",
     "aws_iam_user_policy.*.policy",
+    "aws_iam_user_policy_attachment.*",
+    "aws_iam_group_policy_attachment.*",
+    "aws_ecr_repository_policy.*.policy",
     # AWS — S3 public access
     "aws_s3_bucket_public_access_block.*",
     "aws_s3_bucket_policy.*.policy",

@@ -551,3 +551,19 @@ class TestAzureCosmosRedisGcpDiskRules:
     def test_redis_tags_stay_low(self):
         r = _resource("azurerm_redis_cache", "cache", "tags")
         assert self.clf.classify(r) == Severity.LOW
+
+
+class TestIamGroupAndEcrRules:
+    clf = SeverityClassifier()
+
+    def test_iam_user_policy_attachment_is_critical(self):
+        r = _resource("aws_iam_user_policy_attachment", "att", "policy_arn")
+        assert self.clf.classify(r) == Severity.CRITICAL
+
+    def test_iam_group_policy_attachment_is_critical(self):
+        r = _resource("aws_iam_group_policy_attachment", "att", "policy_arn")
+        assert self.clf.classify(r) == Severity.CRITICAL
+
+    def test_ecr_repository_policy_is_critical(self):
+        r = _resource("aws_ecr_repository_policy", "repo", "policy")
+        assert self.clf.classify(r) == Severity.CRITICAL
