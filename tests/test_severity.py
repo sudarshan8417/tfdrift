@@ -567,3 +567,15 @@ class TestIamGroupAndEcrRules:
     def test_ecr_repository_policy_is_critical(self):
         r = _resource("aws_ecr_repository_policy", "repo", "policy")
         assert self.clf.classify(r) == Severity.CRITICAL
+
+    def test_ecr_image_tag_mutability_is_high(self):
+        r = _resource("aws_ecr_repository", "repo", "image_tag_mutability")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_ecr_encryption_configuration_is_high(self):
+        r = _resource("aws_ecr_repository", "repo", "encryption_configuration")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_s3_ownership_controls_is_high(self):
+        r = _resource("aws_s3_bucket_ownership_controls", "b", "rule")
+        assert self.clf.classify(r) == Severity.HIGH

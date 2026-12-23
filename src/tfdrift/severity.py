@@ -152,6 +152,9 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_docdb_cluster.*.kms_key_id",
     "aws_elasticache_replication_group.*.at_rest_encryption_enabled",
     "aws_elasticache_replication_group.*.transit_encryption_enabled",
+    "aws_ecr_repository.*.image_tag_mutability",
+    "aws_ecr_repository.*.encryption_configuration",
+    "aws_s3_bucket_ownership_controls.*",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",
