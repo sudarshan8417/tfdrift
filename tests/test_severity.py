@@ -579,3 +579,15 @@ class TestIamGroupAndEcrRules:
     def test_s3_ownership_controls_is_high(self):
         r = _resource("aws_s3_bucket_ownership_controls", "b", "rule")
         assert self.clf.classify(r) == Severity.HIGH
+
+    def test_secretsmanager_secret_policy_is_critical(self):
+        r = _resource("aws_secretsmanager_secret_policy", "p", "policy")
+        assert self.clf.classify(r) == Severity.CRITICAL
+
+    def test_secretsmanager_kms_key_is_high(self):
+        r = _resource("aws_secretsmanager_secret", "s", "kms_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_secretsmanager_rotation_rules_is_high(self):
+        r = _resource("aws_secretsmanager_secret_rotation", "s", "rotation_rules")
+        assert self.clf.classify(r) == Severity.HIGH

@@ -46,6 +46,9 @@ DEFAULT_CRITICAL_PATTERNS = [
     # AWS — SQS / SNS policies
     "aws_sqs_queue_policy.*.policy",
     "aws_sns_topic_policy.*.policy",
+    # AWS — Secrets Manager resource policy
+    "aws_secretsmanager_secret_policy.*.policy",
+    "aws_secretsmanager_secret.*.policy",
     # AWS — audit / detective controls
     "aws_cloudtrail.*.enable_logging",
     "aws_guardduty_detector.*.enable",
@@ -132,6 +135,9 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_kms_key.*.enable_key_rotation",
     "aws_sqs_queue.*.kms_master_key_id",
     "aws_sns_topic.*.kms_master_key_id",
+    # AWS Secrets Manager — encryption key and rotation
+    "aws_secretsmanager_secret.*.kms_key_id",
+    "aws_secretsmanager_secret_rotation.*.rotation_rules",
     "aws_s3_bucket_versioning.*",
     # AWS EBS volumes / CloudWatch logs — encryption and audit-log retention
     "aws_ebs_volume.*.encrypted",
