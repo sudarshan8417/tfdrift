@@ -591,3 +591,23 @@ class TestIamGroupAndEcrRules:
     def test_secretsmanager_rotation_rules_is_high(self):
         r = _resource("aws_secretsmanager_secret_rotation", "s", "rotation_rules")
         assert self.clf.classify(r) == Severity.HIGH
+
+
+class TestCloudTrailAndEksRules:
+    clf = SeverityClassifier()
+
+    def test_cloudtrail_log_file_validation_is_high(self):
+        r = _resource("aws_cloudtrail", "trail", "enable_log_file_validation")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_cloudtrail_kms_key_is_high(self):
+        r = _resource("aws_cloudtrail", "trail", "kms_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_eks_vpc_config_is_high(self):
+        r = _resource("aws_eks_cluster", "main", "vpc_config")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_eks_encryption_config_is_high(self):
+        r = _resource("aws_eks_cluster", "main", "encryption_config")
+        assert self.clf.classify(r) == Severity.HIGH

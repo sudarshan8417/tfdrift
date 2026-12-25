@@ -161,6 +161,11 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_ecr_repository.*.image_tag_mutability",
     "aws_ecr_repository.*.encryption_configuration",
     "aws_s3_bucket_ownership_controls.*",
+    # AWS CloudTrail / EKS — log integrity, encryption and API endpoint exposure
+    "aws_cloudtrail.*.enable_log_file_validation",
+    "aws_cloudtrail.*.kms_key_id",
+    "aws_eks_cluster.*.vpc_config",
+    "aws_eks_cluster.*.encryption_config",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",
