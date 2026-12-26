@@ -135,6 +135,11 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_kms_key.*.enable_key_rotation",
     "aws_sqs_queue.*.kms_master_key_id",
     "aws_sns_topic.*.kms_master_key_id",
+    # AWS Kinesis / MSK — encryption at rest and in transit
+    "aws_kinesis_stream.*.encryption_type",
+    "aws_kinesis_stream.*.kms_key_id",
+    "aws_msk_cluster.*.encryption_info",
+    "aws_efs_file_system_policy.*.policy",
     # AWS Secrets Manager — encryption key and rotation
     "aws_secretsmanager_secret.*.kms_key_id",
     "aws_secretsmanager_secret_rotation.*.rotation_rules",

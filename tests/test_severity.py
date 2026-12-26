@@ -611,3 +611,23 @@ class TestCloudTrailAndEksRules:
     def test_eks_encryption_config_is_high(self):
         r = _resource("aws_eks_cluster", "main", "encryption_config")
         assert self.clf.classify(r) == Severity.HIGH
+
+
+class TestKinesisMskEfsPolicyRules:
+    clf = SeverityClassifier()
+
+    def test_kinesis_encryption_type_is_high(self):
+        r = _resource("aws_kinesis_stream", "events", "encryption_type")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_kinesis_kms_key_is_high(self):
+        r = _resource("aws_kinesis_stream", "events", "kms_key_id")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_msk_encryption_info_is_high(self):
+        r = _resource("aws_msk_cluster", "kafka", "encryption_info")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_efs_file_system_policy_is_high(self):
+        r = _resource("aws_efs_file_system_policy", "fs", "policy")
+        assert self.clf.classify(r) == Severity.HIGH
