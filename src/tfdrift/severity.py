@@ -34,6 +34,7 @@ DEFAULT_CRITICAL_PATTERNS = [
     "aws_iam_user_policy_attachment.*",
     "aws_iam_group_policy_attachment.*",
     "aws_ecr_repository_policy.*.policy",
+    "aws_lambda_permission.*",
     # AWS — S3 public access
     "aws_s3_bucket_public_access_block.*",
     "aws_s3_bucket_policy.*.policy",
@@ -140,6 +141,10 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_kinesis_stream.*.kms_key_id",
     "aws_msk_cluster.*.encryption_info",
     "aws_efs_file_system_policy.*.policy",
+    "aws_wafv2_web_acl.*.default_action",
+    "aws_wafv2_web_acl.*.rule",
+    "aws_ssm_parameter.*.type",
+    "aws_ssm_parameter.*.key_id",
     # AWS Secrets Manager — encryption key and rotation
     "aws_secretsmanager_secret.*.kms_key_id",
     "aws_secretsmanager_secret_rotation.*.rotation_rules",

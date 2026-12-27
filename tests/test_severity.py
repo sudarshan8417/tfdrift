@@ -631,3 +631,27 @@ class TestKinesisMskEfsPolicyRules:
     def test_efs_file_system_policy_is_high(self):
         r = _resource("aws_efs_file_system_policy", "fs", "policy")
         assert self.clf.classify(r) == Severity.HIGH
+
+
+class TestLambdaPermissionWafSsmRules:
+    clf = SeverityClassifier()
+
+    def test_lambda_permission_is_critical(self):
+        r = _resource("aws_lambda_permission", "allow_all", "principal")
+        assert self.clf.classify(r) == Severity.CRITICAL
+
+    def test_wafv2_default_action_is_high(self):
+        r = _resource("aws_wafv2_web_acl", "main", "default_action")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_wafv2_rule_is_high(self):
+        r = _resource("aws_wafv2_web_acl", "main", "rule")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_ssm_parameter_type_is_high(self):
+        r = _resource("aws_ssm_parameter", "secret", "type")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_ssm_parameter_key_id_is_high(self):
+        r = _resource("aws_ssm_parameter", "secret", "key_id")
+        assert self.clf.classify(r) == Severity.HIGH
