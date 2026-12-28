@@ -170,6 +170,10 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_elasticache_replication_group.*.transit_encryption_enabled",
     "aws_ecr_repository.*.image_tag_mutability",
     "aws_ecr_repository.*.encryption_configuration",
+    "aws_ecr_repository.*.image_scanning_configuration",
+    # AWS API Gateway — route/method authorization
+    "aws_api_gateway_method.*.authorization",
+    "aws_apigatewayv2_route.*.authorization_type",
     "aws_s3_bucket_ownership_controls.*",
     # AWS CloudTrail / EKS — log integrity, encryption and API endpoint exposure
     "aws_cloudtrail.*.enable_log_file_validation",

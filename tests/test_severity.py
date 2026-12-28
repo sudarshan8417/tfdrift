@@ -655,3 +655,19 @@ class TestLambdaPermissionWafSsmRules:
     def test_ssm_parameter_key_id_is_high(self):
         r = _resource("aws_ssm_parameter", "secret", "key_id")
         assert self.clf.classify(r) == Severity.HIGH
+
+
+class TestEcrScanningApiGatewayAuthRules:
+    clf = SeverityClassifier()
+
+    def test_ecr_image_scanning_configuration_is_high(self):
+        r = _resource("aws_ecr_repository", "app", "image_scanning_configuration")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_api_gateway_method_authorization_is_high(self):
+        r = _resource("aws_api_gateway_method", "get", "authorization")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_apigatewayv2_route_authorization_type_is_high(self):
+        r = _resource("aws_apigatewayv2_route", "default", "authorization_type")
+        assert self.clf.classify(r) == Severity.HIGH
