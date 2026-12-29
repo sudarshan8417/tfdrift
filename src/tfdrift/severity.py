@@ -180,6 +180,11 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_cloudtrail.*.kms_key_id",
     "aws_eks_cluster.*.vpc_config",
     "aws_eks_cluster.*.encryption_config",
+    # AWS — audit controls: AWS Config recorder and VPC flow logs
+    "aws_config_configuration_recorder_status.*.is_enabled",
+    "aws_config_configuration_recorder.*.recording_group",
+    "aws_flow_log.*.traffic_type",
+    "aws_flow_log.*.log_destination",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",

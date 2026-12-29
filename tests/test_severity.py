@@ -671,3 +671,23 @@ class TestEcrScanningApiGatewayAuthRules:
     def test_apigatewayv2_route_authorization_type_is_high(self):
         r = _resource("aws_apigatewayv2_route", "default", "authorization_type")
         assert self.clf.classify(r) == Severity.HIGH
+
+
+class TestAuditControlRules:
+    clf = SeverityClassifier()
+
+    def test_config_recorder_status_is_enabled_is_high(self):
+        r = _resource("aws_config_configuration_recorder_status", "main", "is_enabled")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_config_recorder_recording_group_is_high(self):
+        r = _resource("aws_config_configuration_recorder", "main", "recording_group")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_flow_log_traffic_type_is_high(self):
+        r = _resource("aws_flow_log", "vpc", "traffic_type")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_flow_log_destination_is_high(self):
+        r = _resource("aws_flow_log", "vpc", "log_destination")
+        assert self.clf.classify(r) == Severity.HIGH
