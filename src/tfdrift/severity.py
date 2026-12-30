@@ -185,6 +185,12 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_config_configuration_recorder.*.recording_group",
     "aws_flow_log.*.traffic_type",
     "aws_flow_log.*.log_destination",
+    # AWS — account security posture: Security Hub and IAM password policy
+    "aws_securityhub_account.*.enable_default_standards",
+    "aws_securityhub_standards_subscription.*.standards_arn",
+    "aws_iam_account_password_policy.*.minimum_password_length",
+    "aws_iam_account_password_policy.*.require_symbols",
+    "aws_iam_account_password_policy.*.max_password_age",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",

@@ -691,3 +691,27 @@ class TestAuditControlRules:
     def test_flow_log_destination_is_high(self):
         r = _resource("aws_flow_log", "vpc", "log_destination")
         assert self.clf.classify(r) == Severity.HIGH
+
+
+class TestAccountSecurityPostureRules:
+    clf = SeverityClassifier()
+
+    def test_securityhub_default_standards_is_high(self):
+        r = _resource("aws_securityhub_account", "main", "enable_default_standards")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_securityhub_standards_arn_is_high(self):
+        r = _resource("aws_securityhub_standards_subscription", "cis", "standards_arn")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_password_policy_minimum_length_is_high(self):
+        r = _resource("aws_iam_account_password_policy", "strict", "minimum_password_length")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_password_policy_require_symbols_is_high(self):
+        r = _resource("aws_iam_account_password_policy", "strict", "require_symbols")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_password_policy_max_age_is_high(self):
+        r = _resource("aws_iam_account_password_policy", "strict", "max_password_age")
+        assert self.clf.classify(r) == Severity.HIGH
