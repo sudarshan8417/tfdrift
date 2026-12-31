@@ -715,3 +715,27 @@ class TestAccountSecurityPostureRules:
     def test_password_policy_max_age_is_high(self):
         r = _resource("aws_iam_account_password_policy", "strict", "max_password_age")
         assert self.clf.classify(r) == Severity.HIGH
+
+
+class TestAccountS3PublicAccessAndMacieRules:
+    clf = SeverityClassifier()
+
+    def test_account_block_public_acls_is_high(self):
+        r = _resource("aws_s3_account_public_access_block", "main", "block_public_acls")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_account_block_public_policy_is_high(self):
+        r = _resource("aws_s3_account_public_access_block", "main", "block_public_policy")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_account_ignore_public_acls_is_high(self):
+        r = _resource("aws_s3_account_public_access_block", "main", "ignore_public_acls")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_account_restrict_public_buckets_is_high(self):
+        r = _resource("aws_s3_account_public_access_block", "main", "restrict_public_buckets")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_macie_account_status_is_high(self):
+        r = _resource("aws_macie2_account", "main", "status")
+        assert self.clf.classify(r) == Severity.HIGH

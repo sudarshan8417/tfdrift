@@ -191,6 +191,12 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_iam_account_password_policy.*.minimum_password_length",
     "aws_iam_account_password_policy.*.require_symbols",
     "aws_iam_account_password_policy.*.max_password_age",
+    # AWS — account-level S3 public access block and Macie
+    "aws_s3_account_public_access_block.*.block_public_acls",
+    "aws_s3_account_public_access_block.*.block_public_policy",
+    "aws_s3_account_public_access_block.*.ignore_public_acls",
+    "aws_s3_account_public_access_block.*.restrict_public_buckets",
+    "aws_macie2_account.*.status",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",
