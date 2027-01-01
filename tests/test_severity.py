@@ -739,3 +739,11 @@ class TestAccountS3PublicAccessAndMacieRules:
     def test_macie_account_status_is_high(self):
         r = _resource("aws_macie2_account", "main", "status")
         assert self.clf.classify(r) == Severity.HIGH
+
+    def test_ebs_default_kms_key_is_high(self):
+        r = _resource("aws_ebs_default_kms_key", "main", "key_arn")
+        assert self.clf.classify(r) == Severity.HIGH
+
+    def test_ec2_serial_console_access_is_high(self):
+        r = _resource("aws_ec2_serial_console_access", "main", "enabled")
+        assert self.clf.classify(r) == Severity.HIGH

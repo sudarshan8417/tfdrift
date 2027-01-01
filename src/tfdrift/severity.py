@@ -197,6 +197,9 @@ DEFAULT_HIGH_PATTERNS = [
     "aws_s3_account_public_access_block.*.ignore_public_acls",
     "aws_s3_account_public_access_block.*.restrict_public_buckets",
     "aws_macie2_account.*.status",
+    # AWS — EBS default KMS key and EC2 serial console access
+    "aws_ebs_default_kms_key.*.key_arn",
+    "aws_ec2_serial_console_access.*.enabled",
     # Azure — VM sizes
     "azurerm_virtual_machine.*.vm_size",
     "azurerm_linux_virtual_machine.*.size",
